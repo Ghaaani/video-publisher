@@ -1,0 +1,67 @@
+# pinterest-test
+
+Finds videos by keyword, changes them (for now: replaces the sound), and prepares them for posting.
+
+```
+Source (Pinterest)  ->  Transformer (replace audio)  ->  Publisher (TikTok, manual upload)
+```
+
+Everything is free: Python, ffmpeg, and Apify's free monthly credit for the Pinterest search.
+
+## Setup (once)
+
+1. Install **Python 3.10+** and **ffmpeg**. Both commands must work in a terminal:
+   ```
+   python --version
+   ffmpeg -version
+   ```
+   On Windows: `winget install Gyan.FFmpeg`, then open a new terminal.
+2. Install the Python library:
+   ```
+   pip install -r requirements.txt
+   ```
+3. In the project folder, create **`apify_token.txt`** with your own Apify token on one line
+   (Apify > Settings > API & integrations). Each person uses their own token. Never commit it or paste it in a chat.
+4. Put the sound you want on every video in the project folder as **`my_sound.mp3`**.
+
+## Daily use
+
+Run these from the project folder:
+
+```
+python main.py search "green tshirt" --type videos --limit 10
+python main.py list
+python main.py approve 728386939771277524 206039751698666525
+python main.py process
+python main.py posted 728386939771277524
+```
+
+| command | what it does |
+|---|---|
+| `search` | runs the Pinterest scraper on Apify and adds new pins to `pins.csv` (keep `--limit` small: it uses your Apify credit) |
+| `list` | shows each pin with its rights and platform status |
+| `approve` | marks pins you have the right to reuse. Only approved pins are processed |
+| `process` | downloads each approved pin, replaces the sound, and puts `<pin_id>.mp4` + `<pin_id>.txt` (cleaned caption) in `ready_to_post/tiktok/` |
+| `posted` | after you upload in [TikTok Studio](https://www.tiktok.com/tiktokstudio), records it so the pin isn't prepared again |
+
+Close `pins.csv` in Excel before running a command: Excel locks the file.
+
+## Project layout
+
+```
+main.py              command line: connects the parts
+config.py            all settings (paths, actor name, caption length...)
+storage.py           reads/writes pins.csv - the contract between the parts
+media_tools.py       ffmpeg + download helpers
+sources/             where media comes from      (base.py + pinterest.py)
+transformers/        how media is changed        (base.py + replace_audio.py)
+publishers/          where finished videos go    (base.py + tiktok_manual.py)
+```
+
+To add a new part, copy the pattern: a new file with a class that inherits from the folder's `base.py`,
+then register it in that folder's `__init__.py`. See `CONTEXT.md` for the goals and decisions.
+
+## Rules
+
+- Content: only approve pins you have permission to reuse, or free-to-reuse sources (Pexels, Pixabay).
+- Git: no commits straight to `main`. Make a branch, open a pull request, and have one other person review it.
