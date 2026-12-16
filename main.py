@@ -7,6 +7,9 @@ main.py - the command line that connects the three parts:
 pins.csv (storage.py) is the shared memory between the commands.
 
 Commands:
+  python main.py run
+      the whole flow with questions: asks your keyword, searches, lets you pick pins,
+      processes them and opens the folder to upload from
   python main.py search "green tshirt" --type videos --limit 10
       find pins and add the new ones to pins.csv
   python main.py list
@@ -20,7 +23,9 @@ Commands:
 """
 import argparse
 import json
+import os
 
+from config import READY_DIR
 from media_tools import download
 from publishers import PUBLISHERS
 from sources import SOURCES
@@ -29,21 +34,27 @@ from transformers import TRANSFORMER
 
 
 # ---------- search: Source -> pins.csv ----------
-def cmd_search(args):
-    source = SOURCES[args.source]
-    found = source.fetch(args.keyword, args.limit, args.type)
+def search(source_name, keyword, limit, media_type):
+    """Run a Source and add the new pins to pins.csv. Returns the list of new rows."""
+    source = SOURCES[source_name]
+    found = source.fetch(keyword, limit, media_type)
 
     rows = load_rows()
     seen = {row["pin_id"] for row in rows}     # a set: fast "do we have it already?" checks
-    added = 0
+    new_rows = []
     for row in found:
         if row["pin_id"] in seen:
             continue
         rows.append(row)
         seen.add(row["pin_id"])
-        added += 1
+        new_rows.append(row)
     save_rows(rows)
-    print(f"{source.name}: {len(found)} results, {added} new pins added (total {len(rows)})")
+    print(f"{source.name}: {len(found)} results, {len(new_rows)} new pins added (total {len(rows)})")
+    return new_rows
+
+
+def cmd_search(args):
+    search(args.source, args.keyword, args.limit, args.type)
 
 
 # ---------- list / approve / posted: you editing pins.csv ----------
@@ -132,10 +143,78 @@ def cmd_process(args):
     print(f"processed {done} pin(s). Files to upload are in ready_to_post/")
 
 
+# ---------- run: the whole flow, step by step, with questions ----------
+def ask(question, default=""):
+    """Ask a question in the terminal. Pressing Enter gives the default."""
+    suffix = f" [{default}]" if default else ""
+    answer = input(f"{question}{suffix}: ").strip()
+    return answer or default
+
+
+def pick_numbers(text, count):
+    """Turn "1 3, 4" into [0, 2, 3] (list positions), ignoring anything that isn't a valid number."""
+    picked = []
+    for part in text.replace(",", " ").split():
+        if part.isdigit() and 1 <= int(part) <= count and int(part) - 1 not in picked:
+            picked.append(int(part) - 1)
+    return picked
+
+
+def open_folder(path):
+    """Open a folder in the file explorer (Windows only; elsewhere just print it)."""
+    print(f"Files to upload: {path}")
+    if hasattr(os, "startfile"):
+        os.startfile(path)
+
+
+def cmd_run(args):
+    print("=== 1/4 Search ===")
+    keyword = args.keyword or ask("Keyword to search")
+    if not keyword:
+        raise SystemExit("No keyword given.")
+    answer = ask("How many results (keep it small, it uses Apify credit)", str(args.limit))
+    limit = int(answer) if answer.isdigit() else args.limit
+    search(args.source, keyword, limit, args.type)
+
+    # every pin of this keyword that you haven't decided on yet (new ones and older ones)
+    candidates = [r for r in load_rows()
+                  if r.get("keyword", "").lower() == keyword.lower() and not r.get("rights_status")]
+    if not candidates:
+        print("No undecided pins for this keyword. Try another keyword.")
+        return
+
+    print("\n=== 2/4 Choose ===")
+    print("Open the links and only pick pins you have permission to reuse.\n")
+    for number, row in enumerate(candidates, start=1):
+        label = (row.get("title") or row.get("description") or "").replace("\n", " ")[:60]
+        print(f"{number:>3}. {row.get('author', '')[:18]:18} {row.get('duration_sec') or '':>6}s  {label}")
+        print(f"     {row.get('pin_url') or row.get('original_link')}")
+    chosen = pick_numbers(ask("\nNumbers to approve, e.g. 1 3 4 (Enter = none)"), len(candidates))
+    if not chosen:
+        print("Nothing approved. The pins stay in pins.csv; run again later to decide.")
+        return
+    set_column([candidates[i]["pin_id"] for i in chosen], "rights_status", "approved")
+
+    print("\n=== 3/4 Process ===")
+    cmd_process(args)
+
+    print("\n=== 4/4 Upload ===")
+    print("Upload each .mp4 at https://www.tiktok.com/tiktokstudio and paste the caption from its .txt file.")
+    print("Then run:  python main.py posted <pin_id> ...")
+    open_folder(READY_DIR / "tiktok")
+
+
 # ---------- the command line itself ----------
 def main():
     parser = argparse.ArgumentParser(description="Find media -> change it -> prepare it for posting")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    s = sub.add_parser("run", help="the whole flow with questions: search -> choose -> process -> upload")
+    s.add_argument("keyword", nargs="?", help="optional; you'll be asked if you leave it out")
+    s.add_argument("--source", choices=list(SOURCES), default="pinterest")
+    s.add_argument("--type", choices=["videos", "all-pins"], default="videos")
+    s.add_argument("--limit", type=int, default=10)
+    s.set_defaults(func=cmd_run)
 
     s = sub.add_parser("search", help="find pins by keyword and add them to pins.csv")
     s.add_argument("keyword")

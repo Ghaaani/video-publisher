@@ -26,7 +26,14 @@ Everything is free: Python, ffmpeg, and Apify's free monthly credit for the Pint
 
 ## Daily use
 
-Run these from the project folder:
+The easy way: one guided command that asks your keyword, searches, lets you pick the pins
+you have the right to reuse, processes them and opens the folder to upload from:
+
+```
+python main.py run
+```
+
+Or step by step:
 
 ```
 python main.py search "green tshirt" --type videos --limit 10
