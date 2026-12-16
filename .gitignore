@@ -1,0 +1,27 @@
+# secrets - never commit these
+apify_token.txt
+*.env
+.env*
+
+# each person's own data and media
+pins.csv
+pinterest_downloads/
+ready_to_post/
+*.mp4
+*.mp3
+*.wav
+*.m4a
+*.jpg
+*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

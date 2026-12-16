@@ -1,0 +1,62 @@
+"""
+storage.py - reading and writing pins.csv.
+
+pins.csv is the CONTRACT between all the parts: the Source writes rows,
+the Transformer and Publishers read and update them. If you rename a
+column here, tell the team, because the other parts depend on it.
+
+One row = one pin = one dict, e.g. {"pin_id": "123", "keyword": "green tshirt", ...}
+"""
+import csv
+
+from config import BASE_DIR, CSV_FILE, DOWNLOAD_DIR
+
+COLUMNS = [
+    # filled by the Source
+    "pin_id", "keyword", "title", "description", "media_type", "media_url", "pin_url", "author",
+    # filled by you (approve command) and by the process command
+    "rights_status", "local_path", "processed_path", "tiktok_status",
+    # extra details from the Source
+    "creator_url", "original_link", "created_at", "reactions", "duration_sec", "thumbnail",
+    # the last error the process command hit on this pin (empty when all is fine)
+    "last_error",
+]
+
+
+def load_rows():
+    """Return every row of pins.csv as a list of dicts ([] if the file doesn't exist yet)."""
+    if not CSV_FILE.exists():
+        return []
+    # utf-8-sig skips the invisible marker Excel puts at the start of CSV files
+    with open(CSV_FILE, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def save_rows(rows):
+    """Write all rows back to pins.csv, keeping any extra columns someone added by hand."""
+    fields = list(COLUMNS)
+    for row in rows:
+        for key in row:
+            if key not in fields:
+                fields.append(key)
+    try:
+        with open(CSV_FILE, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, restval="")
+            writer.writeheader()
+            writer.writerows(rows)
+    except PermissionError:
+        raise SystemExit("Can't write pins.csv: close it in Excel and run the command again.")
+
+
+def pin_folder(row):
+    """The folder where one pin's files live: pinterest_downloads/<keyword>/<pin_id>/"""
+    keyword = str(row.get("keyword") or "no_keyword").replace(" ", "_")
+    return DOWNLOAD_DIR / keyword / str(row["pin_id"])
+
+
+def relative(path):
+    """Turn an absolute path into one relative to the project folder, for storing in the CSV."""
+    try:
+        return str(path.resolve().relative_to(BASE_DIR))
+    except ValueError:      # the path is outside the project folder: keep it as it is
+        return str(path)
