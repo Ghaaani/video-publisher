@@ -1,5 +1,7 @@
 # secrets - never commit these
 apify_token.txt
+tiktok_app.json
+tiktok_token.json
 *.env
 .env*
 
@@ -13,6 +15,7 @@ ready_to_post/
 *.m4a
 *.jpg
 *.png
+!site/*.png
 
 # Python
 __pycache__/

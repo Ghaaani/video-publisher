@@ -53,6 +53,21 @@ python main.py posted 728386939771277524
 
 Close `pins.csv` in Excel before running a command: Excel locks the file.
 
+## Posting to TikTok automatically (optional)
+
+By default, `process` prepares files for a manual upload. To post through TikTok's official API instead:
+
+1. Create your own app at [developers.tiktok.com](https://developers.tiktok.com/apps) with **Login Kit** and
+   **Content Posting API** (scopes `user.info.basic`, `video.upload`, `video.publish`).
+   The website, terms, privacy and callback pages it asks for are in `site/` (hosted on GitHub Pages).
+2. Copy `tiktok_app.example.json` to `tiktok_app.json` and fill in your Client key and Client secret.
+   Never commit it.
+3. Sign in once: `python main.py tiktok-login`
+4. From then on, `process` and `run` post through the API.
+
+Until TikTok audits the app, API posts are **private** (only you see them): open the TikTok app and
+make them public there. Settings are in `config.py` (`TIKTOK_PUBLISHER`, `TIKTOK_API_MODE`, `TIKTOK_PRIVACY`).
+
 ## Project layout
 
 ```
