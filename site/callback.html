@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign-in code - Ghani Video Publisher</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>TikTok sign-in</h1>
+  <div id="result"><p>Reading the code…</p></div>
+  <p class="muted">This page runs only in your browser. It does not save or send the code anywhere.</p>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const error = params.get("error");
+    const box = document.getElementById("result");
+
+    if (code) {
+      box.innerHTML =
+        "<p>Copy this code and paste it into the terminal where <code>python main.py tiktok-login</code> is waiting:</p>" +
+        '<p class="code" id="code"></p>' +
+        '<button id="copy">Copy code</button>';
+      document.getElementById("code").textContent = code;
+      document.getElementById("copy").onclick = async () => {
+        await navigator.clipboard.writeText(code);
+        document.getElementById("copy").textContent = "Copied";
+      };
+    } else if (error) {
+      box.innerHTML = '<p>TikTok returned an error:</p><p class="code" id="err"></p>';
+      document.getElementById("err").textContent =
+        error + ": " + (params.get("error_description") || "");
+    } else {
+      box.innerHTML = "<p>No code found. Start the sign-in again from the terminal.</p>";
+    }
+  </script>
+</body>
+</html>

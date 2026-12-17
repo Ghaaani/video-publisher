@@ -20,6 +20,8 @@ Commands:
       approved pins: download -> transform -> prepare for every publisher
   python main.py posted 12345 67890 [--platform tiktok]
       record that you uploaded them, so they aren't prepared again
+  python main.py tiktok-login
+      sign in to TikTok once; after that, process posts through the TikTok API
 """
 import argparse
 import json
@@ -28,6 +30,7 @@ import os
 from config import READY_DIR
 from media_tools import download
 from publishers import PUBLISHERS
+from publishers.tiktok_api import TikTokApiPublisher, login as tiktok_login
 from sources import SOURCES
 from storage import load_rows, pin_folder, relative, save_rows
 from transformers import TRANSFORMER
@@ -117,6 +120,7 @@ def make_video(row):
 
 
 def cmd_process(args):
+    print("publishing with:", ", ".join(type(p).__name__ for p in PUBLISHERS))
     rows = load_rows()
     done = 0
     for row in rows:
@@ -140,7 +144,7 @@ def cmd_process(args):
             row["last_error"] = str(error)[:200]
             print(f"fail {pin_id}: {error}")
         save_rows(rows)                    # save after every pin so progress is never lost
-    print(f"processed {done} pin(s). Files to upload are in ready_to_post/")
+    print(f"processed {done} pin(s)")
 
 
 # ---------- run: the whole flow, step by step, with questions ----------
@@ -199,9 +203,18 @@ def cmd_run(args):
     cmd_process(args)
 
     print("\n=== 4/4 Upload ===")
+    if any(isinstance(p, TikTokApiPublisher) for p in PUBLISHERS):
+        print("Uploaded through the TikTok API. Open the TikTok app: private posts are on your profile")
+        print("(make them public there) and drafts are in your inbox.")
+        return
     print("Upload each .mp4 at https://www.tiktok.com/tiktokstudio and paste the caption from its .txt file.")
     print("Then run:  python main.py posted <pin_id> ...")
     open_folder(READY_DIR / "tiktok")
+
+
+# ---------- tiktok-login: one-time sign-in for the API publisher ----------
+def cmd_tiktok_login(args):
+    tiktok_login()
 
 
 # ---------- the command line itself ----------
@@ -235,6 +248,9 @@ def main():
     s.add_argument("pin_ids", nargs="+")
     s.add_argument("--platform", choices=[p.name for p in PUBLISHERS], default="tiktok")
     s.set_defaults(func=cmd_posted)
+
+    sub.add_parser("tiktok-login", help="sign in to TikTok once, so process can post through the API"
+                   ).set_defaults(func=cmd_tiktok_login)
 
     args = parser.parse_args()
     args.func(args)     # call the function that belongs to the command you typed

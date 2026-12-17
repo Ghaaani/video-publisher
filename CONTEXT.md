@@ -29,7 +29,7 @@ Everyone on the team should understand what every function does and why.
 
 - **Zero spending.** Python + ffmpeg + Apify's free monthly credit. No n8n, no Google Sheets, no paid APIs.
 - **Pinterest via Apify** (actor `fatihtahta~pinterest-scraper-search`), not our own scraper: Pinterest blocks direct scraping and forbids it in its terms.
-- **No TikTok API** for now (app approval wasn't possible). The TikTok publisher prepares files in `ready_to_post/tiktok/`; uploads are manual in TikTok Studio. No browser bots that click through TikTok: against its rules and a fast way to get the account restricted.
+- **TikTok:** two publishers. `tiktok_manual.py` prepares files in `ready_to_post/tiktok/` for TikTok Studio. `tiktok_api.py` posts through our own TikTok developer app (Content Posting API); until TikTok audits the app, posts are forced private and made public by hand. `config.TIKTOK_PUBLISHER = "auto"` uses the API once `tiktok-login` has run. The app's public pages (home, terms, privacy, OAuth callback) are in `site/`. No browser bots that click through TikTok: against its rules and a fast way to get the account restricted. No paid posting services (Upload-Post etc.): TikTok isn't on their free plans.
 - **Rights gate stays.** Only `approved` rows are processed, and there is deliberately no "approve all". Captions are cleaned of the original poster's links, emails, phone numbers and @handles.
 - Each person uses their **own Apify token**. Only code goes in the repo, never tokens, CSVs or media (see `.gitignore`).
 
