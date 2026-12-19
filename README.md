@@ -39,6 +39,12 @@ python main.py process --dry-run 12345
 python main.py process 12345
 ```
 
+## Review before a manual upload
+
+In **manual** mode, run `python main.py review` and open `ready_to_post/review.html`. Play the clip with sound and compare the caption with the intended post. Read **Check files** before uploading. An empty caption may be intentional. Confirm it separately. The page only reads approved rows marked `ready`. It works offline with or without a saved API token.
+
+Regenerate the page after changing a file or recording an upload. Keep this snapshot private and delete it when finished. It contains a copy of the captions. If playback fails in your browser, use a local player on the corresponding MP4.
+
 In manual mode, review `ready_to_post/tiktok/12345.mp4` and `12345.txt` together. Check the caption, attribution and privacy settings before uploading in [TikTok Studio](https://www.tiktok.com/tiktokstudio). Once you have posted it, run `python main.py posted 12345`.
 
 - Use `--type all-pins` on search to include photos.

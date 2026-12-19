@@ -37,3 +37,18 @@ Always reconcile an uncertain upload before retrying. The API can receive a file
 ## Open decisions
 
 Voiceover, overlays and support for YouTube or Instagram remain future options. Before adding a second source, define how to avoid overlapping IDs. Before distributing the software for client use, settle code ownership and licensing with the team. The [offline queue tests](tests/test_queue.py) are the starting point for changes to approval, storage or retry behavior.
+
+## Two checks before a manual upload
+
+The dry run answers “what would processing do?” and reads the selected publisher. The local review answers “what did we prepare?” and checks files already written by the manual publisher. It never runs processing or makes a posting decision. Generate a fresh snapshot with `python main.py review` after any queue change.
+
+| Queue state | Local review |
+| --- | --- |
+| Approved, ready and both files present | A video with native playback controls and the current text caption |
+| Approved and ready, incomplete pair or blank caption | A check-files notice. Review the local originals before processing again. |
+| Unapproved, processing, in drafts or posted | Omitted from the manual queue |
+| Invalid ID on a ready row | A warning without using the ID as a path |
+
+The page is local HTML with relative links. It does not validate codecs, copyright, consent, audio content or the accuracy of captions. It copies captions into the snapshot and links to the clips on disk. A new review replaces the old snapshot. The CSV and media stay intact.
+
+[VidPipe](https://github.com/htekdev/vidpipe) and [PostClerk](https://github.com/superclerkhq/postclerk) were useful examples of separating preparation from a review decision. This implementation keeps the existing CSV contract and adds no login, scheduler or server.

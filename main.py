@@ -18,6 +18,8 @@ Commands:
       mark pins you have the right to reuse (nothing else gets processed)
   python main.py process [--dry-run] [pin_id ...]
       approved pins: download -> transform -> prepare for every publisher
+  python main.py review
+      preview approved manual outputs in a local page
   python main.py posted 12345 67890 [--platform tiktok]
       record that you uploaded them, so they aren't prepared again
   python main.py tiktok-login
@@ -28,6 +30,7 @@ import json
 import os
 
 from config import READY_DIR
+from review import write_review
 from media_tools import download
 from publishers import PUBLISHERS
 from publishers.tiktok_api import TikTokApiPublisher, login as tiktok_login
@@ -70,6 +73,11 @@ def cmd_list(args):
         statuses = " ".join(f"{p.name}={row.get(p.status_column) or '-'}" for p in PUBLISHERS)
         print(f"{row['pin_id']:>20} | {row.get('media_type', ''):5} | {row.get('author', '')[:16]:16} | "
               f"rights={row.get('rights_status') or '-':8} | {statuses:14} | {label}")
+
+
+def cmd_review(args):
+    path = write_review(load_rows(), READY_DIR)
+    print(f"Open {path} locally. Queue unchanged.")
 
 
 def set_column(pin_ids, column, value):
@@ -252,6 +260,8 @@ def main():
     s.set_defaults(func=cmd_search)
 
     sub.add_parser("list", help="show the pins in pins.csv").set_defaults(func=cmd_list)
+
+    sub.add_parser("review", help="build a local preview of prepared manual clips").set_defaults(func=cmd_review)
 
     s = sub.add_parser("approve", help="mark pins you have the right to reuse")
     s.add_argument("pin_ids", nargs="+")
