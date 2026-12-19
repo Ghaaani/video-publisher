@@ -16,7 +16,7 @@ Commands:
       show the pins and their status
   python main.py approve 12345 67890
       mark pins you have the right to reuse (nothing else gets processed)
-  python main.py process
+  python main.py process [--dry-run] [pin_id ...]
       approved pins: download -> transform -> prepare for every publisher
   python main.py posted 12345 67890 [--platform tiktok]
       record that you uploaded them, so they aren't prepared again
@@ -119,17 +119,27 @@ def make_video(row):
     return final
 
 
-def cmd_process(args):
+def cmd_process(args, *, selected_ids=None):
+    """Process the requested subset, or the whole approved queue for bare process."""
+    selected = set(selected_ids if selected_ids is not None else getattr(args, "pin_ids", ()))
+    dry_run = getattr(args, "dry_run", False)
+    scoped = selected_ids is not None or bool(selected)
     print("publishing with:", ", ".join(type(p).__name__ for p in PUBLISHERS))
     rows = load_rows()
     done = 0
     for row in rows:
+        if scoped and row["pin_id"] not in selected:
+            continue
         if str(row.get("rights_status", "")).strip().lower() != "approved":
             continue
-        if all(p.is_done(row) for p in PUBLISHERS) and (pin_folder(row) / "final.mp4").exists():
+        if all(p.is_done(row) for p in PUBLISHERS):
             continue                       # nothing left to do for this pin
 
         pin_id = row["pin_id"]
+        if dry_run:
+            print(f"would process {pin_id}")
+            done += 1
+            continue
         try:
             final = make_video(row)
             row["local_path"] = relative(final.parent)
@@ -144,7 +154,9 @@ def cmd_process(args):
             row["last_error"] = str(error)[:200]
             print(f"fail {pin_id}: {error}")
         save_rows(rows)                    # save after every pin so progress is never lost
-    print(f"processed {done} pin(s)")
+    label = "eligible" if dry_run else "processed"
+    print(f"{label} {done} pin(s)")
+    return done
 
 
 # ---------- run: the whole flow, step by step, with questions ----------
@@ -197,14 +209,17 @@ def cmd_run(args):
     if not chosen:
         print("Nothing approved. The pins stay in pins.csv; run again later to decide.")
         return
-    set_column([candidates[i]["pin_id"] for i in chosen], "rights_status", "approved")
+    selected_ids = [candidates[i]["pin_id"] for i in chosen]
+    set_column(selected_ids, "rights_status", "approved")
 
     print("\n=== 3/4 Process ===")
-    cmd_process(args)
+    if not cmd_process(args, selected_ids=selected_ids):
+        print("No new output. Review the status and last_error columns in pins.csv.")
+        return
 
     print("\n=== 4/4 Upload ===")
     if any(isinstance(p, TikTokApiPublisher) for p in PUBLISHERS):
-        print("Uploaded through the TikTok API. Open the TikTok app: private posts are on your profile")
+        print("Check each selected row in pins.csv and TikTok. Private posts are on your profile")
         print("(make them public there) and drafts are in your inbox.")
         return
     print("Upload each .mp4 at https://www.tiktok.com/tiktokstudio and paste the caption from its .txt file.")
@@ -242,7 +257,10 @@ def main():
     s.add_argument("pin_ids", nargs="+")
     s.set_defaults(func=cmd_approve)
 
-    sub.add_parser("process", help="download, transform and prepare approved pins").set_defaults(func=cmd_process)
+    s = sub.add_parser("process", help="process approved pins, optionally limited to specific IDs")
+    s.add_argument("pin_ids", nargs="*", help="only consider these pin IDs")
+    s.add_argument("--dry-run", action="store_true", help="list eligible IDs without changing anything")
+    s.set_defaults(func=cmd_process)
 
     s = sub.add_parser("posted", help="record that pins were uploaded to a platform")
     s.add_argument("pin_ids", nargs="+")

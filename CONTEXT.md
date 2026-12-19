@@ -1,47 +1,39 @@
 # Project context
 
-Paste this file into your own Claude (or other assistant) at the start of a session,
-so everyone works from the same picture. Update it when a decision changes.
+The goal is a small, local video workflow the team can understand and maintain. Operators choose what they have permission to reuse. Each operator keeps separate credentials and media. Keep costs low and predictable by limiting searches, using local FFmpeg and avoiding scheduled or paid publishing by default.
 
-## Goal
+## What owns each decision
 
-A code-only bot that:
-1. **finds** videos by keyword (now: Pinterest; later: other sources),
-2. **changes** them (now: replaces the audio; later: a generated voiceover, text overlays...),
-3. **publishes** them (now: TikTok; later: YouTube, Instagram...).
+| Component | Responsibility | Extension point |
+| --- | --- | --- |
+| [main.py](main.py) | Search, selection, approval and retry decisions | Command arguments and per-row orchestration |
+| [sources](sources/) | Map search results into rows, currently via the Apify actor configured in [config.py](config.py) | Implement `fetch(keyword, limit, media_type)` and register in `sources/__init__.py` |
+| [storage.py](storage.py) | Keep the CSV schema, additional columns and relative paths | Coordinate field changes with every consumer |
+| [media_tools.py](media_tools.py) | Local files, HTTP media and HLS downloads | Pass FFmpeg arguments as a list |
+| [transformers](transformers/) | Replace audio on a video or fit a photo into a portrait frame | Implement `apply(input_path, output_path, row)` and select the transformer |
+| [publishers](publishers/) | Prepare files or submit an upload | Implement `is_done(row)` and `publish(video_path, row)`, then register the publisher |
 
-Everyone on the team should understand what every function does and why.
+## From search to output
 
-## Design: Source -> Transformer -> Publisher
+1. Search adds new rows by string `pin_id`. Repeated search leaves previous decisions in place. Preserve IDs as text when opening the CSV in a spreadsheet.
+2. Only `rights_status=approved` can enter processing. Keep approval explicit per item. Guided selection uses the selected IDs, while an unscoped batch considers the entire queue.
+3. Each work folder under `pinterest_downloads/<keyword>/<pin_id>/` holds the original file, metadata, description and rendered clip. A successful transform replaces the partial file with `final.mp4`.
+4. Each publisher decides whether it still needs that clip. Manual mode copies the MP4 and writes a cleaned caption. Review the text yourself, including any credit required by the source.
+5. After each attempted row, the CLI writes a temporary CSV beside the original, flushes it and replaces the old file. This reduces the risk of a truncated queue during write failures. Concurrent commands can still overwrite each other's changes. Remote uploads and local CSV updates cannot be committed together.
 
-| part | folder | job | contract |
-|---|---|---|---|
-| Source | `sources/` | search by keyword, return rows | `fetch(keyword, limit, media_type) -> list[dict]` |
-| Transformer | `transformers/` | turn a downloaded file into `final.mp4` | `apply(input_path, output_path, row)` |
-| Publisher | `publishers/` | get `final.mp4` onto one platform | `publish(video_path, row) -> status`, `is_done(row)` |
+## Publishing states
 
-- `pins.csv` (columns in `storage.COLUMNS`) is the shared state. **Don't rename columns without telling the team.**
-- Each publisher has a status column named `<name>_status` (e.g. `tiktok_status`): empty, `ready`, or `posted`.
-- Files per pin: `pinterest_downloads/<keyword>/<pin_id>/` holds `original.*`, `info.json`, `description.txt`, `final.mp4`.
-- All settings live in `config.py`. Paths are relative to the project folder.
+| `tiktok_status` | Meaning | What happens next |
+| --- | --- | --- |
+| Empty | No recorded output | Check approval and any prior error. |
+| `ready` | Manual preparation completed | A missing file triggers repair in manual mode. Switching to API mode can submit this row. |
+| `processing` | TikTok had no final result before polling stopped | Both modes skip it. Check the app and the stored publish ID. |
+| `in_drafts` | The video reached the inbox | Finish in TikTok. |
+| `posted_private` | API submission completed privately | Review visibility in the app. |
+| `posted` | An API result or a manual confirmation recorded completion | Both modes skip it, even if the local video was moved. |
 
-## Decisions
+Always reconcile an uncertain upload before retrying. The API can receive a file before the CLI records the outcome. Never put raw tokens, logs, callback addresses with authorization codes, or real queue rows in a pull request.
 
-- **Zero spending.** Python + ffmpeg + Apify's free monthly credit. No n8n, no Google Sheets, no paid APIs.
-- **Pinterest via Apify** (actor `fatihtahta~pinterest-scraper-search`), not our own scraper: Pinterest blocks direct scraping and forbids it in its terms.
-- **TikTok:** two publishers. `tiktok_manual.py` prepares files in `ready_to_post/tiktok/` for TikTok Studio. `tiktok_api.py` posts through our own TikTok developer app (Content Posting API); until TikTok audits the app, posts are forced private and made public by hand. `config.TIKTOK_PUBLISHER = "auto"` uses the API once `tiktok-login` has run. The app's public pages (home, terms, privacy, OAuth callback) are in `site/`. No browser bots that click through TikTok: against its rules and a fast way to get the account restricted. No paid posting services (Upload-Post etc.): TikTok isn't on their free plans.
-- **Rights gate stays.** Only `approved` rows are processed, and there is deliberately no "approve all". Captions are cleaned of the original poster's links, emails, phone numbers and @handles.
-- Each person uses their **own Apify token**. Only code goes in the repo, never tokens, CSVs or media (see `.gitignore`).
+## Open decisions
 
-## Open questions
-
-- What should "changing the voice" become next: a generated voiceover reading the caption (free, `edge-tts`), or something else?
-- The next platform after TikTok: YouTube (Data API; unverified projects may be limited to private uploads) or Instagram (needs a professional account + Meta app review)?
-- A license and who owns the code, to settle before any client work.
-
-## Suggested split of work
-
-- Person 1: Sources (Pinterest, then others)
-- Person 2: Transformers (audio, voiceover)
-- Person 3: Publishers (TikTok prep, then YouTube)
-- Owner: `main.py` and the `pins.csv` format (the contract)
+Voiceover, overlays and support for YouTube or Instagram remain future options. Before adding a second source, define how to avoid overlapping IDs. Before distributing the software for client use, settle code ownership and licensing with the team. The [offline queue tests](tests/test_queue.py) are the starting point for changes to approval, storage or retry behavior.

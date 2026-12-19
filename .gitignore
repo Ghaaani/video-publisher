@@ -28,3 +28,4 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+.pins-*.tmp

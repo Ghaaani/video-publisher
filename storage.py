@@ -8,6 +8,9 @@ column here, tell the team, because the other parts depend on it.
 One row = one pin = one dict, e.g. {"pin_id": "123", "keyword": "green tshirt", ...}
 """
 import csv
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from config import BASE_DIR, CSV_FILE, DOWNLOAD_DIR
 
@@ -39,13 +42,25 @@ def save_rows(rows):
         for key in row:
             if key not in fields:
                 fields.append(key)
+    # A failed write must not truncate the last known approvals and publishing IDs.
+    temporary = None
     try:
-        with open(CSV_FILE, "w", newline="", encoding="utf-8") as f:
+        with NamedTemporaryFile(
+            mode="w", dir=CSV_FILE.parent, prefix=".pins-", suffix=".tmp",
+            newline="", encoding="utf-8", delete=False,
+        ) as f:
+            temporary = Path(f.name)
             writer = csv.DictWriter(f, fieldnames=fields, restval="")
             writer.writeheader()
             writer.writerows(rows)
+            f.flush()
+            os.fsync(f.fileno())
+        temporary.replace(CSV_FILE)
     except PermissionError:
         raise SystemExit("Can't write pins.csv: close it in Excel and run the command again.")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def pin_folder(row):

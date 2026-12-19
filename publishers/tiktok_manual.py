@@ -1,10 +1,8 @@
 """
 publishers/tiktok_manual.py - prepares videos for a manual TikTok Studio upload.
 
-We have no TikTok API access, so this publisher copies the video and a cleaned
-caption into ready_to_post/tiktok/. You upload them at tiktok.com/tiktokstudio,
-then run `python main.py posted <pin_id>` so they aren't prepared again.
-When API access exists, a TikTokApiPublisher can replace this file.
+This mode copies a video and caption to ready_to_post/tiktok/. Once you
+upload the pair, use the posted command to record the result.
 """
 import shutil
 
@@ -20,10 +18,12 @@ class TikTokManualPublisher(Publisher):
 
     def is_done(self, row):
         status = row.get(self.status_column)
-        if status == "posted":
+        if status in {"posted", "posted_private", "in_drafts", "processing"}:
             return True
-        # "ready" only counts if the file is really there (it may have been deleted or moved)
-        return status == "ready" and (self.folder / f"{row['pin_id']}.mp4").exists()
+        # Recover the pair if either the caption or the video was moved.
+        return status == "ready" and all(
+            (self.folder / f"{row['pin_id']}.{suffix}").is_file() for suffix in ("mp4", "txt")
+        )
 
     def publish(self, video_path, row):
         self.folder.mkdir(parents=True, exist_ok=True)
