@@ -178,7 +178,7 @@ class TikTokApiPublisher(Publisher):
     def is_done(self, row):
         return row.get(self.status_column) in self.DONE
 
-    def publish(self, video_path, row):
+    def publish(self, video_path, row, checkpoint=None):
         token = get_access_token()
         size = video_path.stat().st_size
         chunk_size, count = chunk_plan(size)
@@ -201,5 +201,10 @@ class TikTokApiPublisher(Publisher):
 
         publish_id = init["data"]["publish_id"]
         row["tiktok_publish_id"] = publish_id
+        # Persist the provider ID before transferring bytes. If the connection
+        # drops, a new run must not blindly submit the same video again.
+        row[self.status_column] = "processing"
+        if checkpoint is not None:
+            checkpoint()
         upload_file(init["data"]["upload_url"], video_path, size, chunk_size, count)
         return wait_for_result(token, publish_id)

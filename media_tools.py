@@ -2,23 +2,11 @@
 media_tools.py - small helpers every part can use: running ffmpeg and downloading files.
 """
 import shutil
-import subprocess
 from pathlib import Path
 
-import requests
 
 from config import BASE_DIR
-
-
-def run_ffmpeg(args):
-    """Run ffmpeg with a list of arguments. Raise an error with ffmpeg's own message if it fails."""
-    cmd = ["ffmpeg", "-y", "-loglevel", "error"] + [str(a) for a in args]
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True)
-    except FileNotFoundError:
-        raise RuntimeError("ffmpeg is not installed or not on PATH (check `ffmpeg -version`).")
-    if result.returncode != 0:
-        raise RuntimeError("ffmpeg said: " + result.stderr.strip()[-300:])
+from ffmpeg_tools import run_ffmpeg
 
 
 def download(url, dest, media_type):
@@ -49,6 +37,7 @@ def download(url, dest, media_type):
     # 3) Normal link: download it in chunks so big files don't fill the memory
     ext = Path(url.split("?")[0]).suffix or (".mp4" if media_type == "video" else ".jpg")
     dest = dest.with_suffix(ext)
+    import requests
     response = requests.get(url, timeout=60, stream=True, headers={"User-Agent": "Mozilla/5.0"})
     response.raise_for_status()
     with open(dest, "wb") as f:

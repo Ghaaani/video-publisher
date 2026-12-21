@@ -1,3 +1,5 @@
 # keep line endings consistent across Windows / Mac / Linux
 * text=auto
 *.py text eol=lf
+
+*.cmd text eol=crlf

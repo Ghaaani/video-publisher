@@ -9,6 +9,7 @@ One row = one pin = one dict, e.g. {"pin_id": "123", "keyword": "green tshirt", 
 """
 import csv
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -65,8 +66,15 @@ def save_rows(rows):
 
 def pin_folder(row):
     """The folder where one pin's files live: pinterest_downloads/<keyword>/<pin_id>/"""
-    keyword = str(row.get("keyword") or "no_keyword").replace(" ", "_")
-    return DOWNLOAD_DIR / keyword / str(row["pin_id"])
+    keyword = re.sub(r'[<>:"/\\|?*\x00-\x20]', "_", str(row.get("keyword") or "no_keyword"))
+    keyword = keyword[:100].strip(". ") or "no_keyword"
+    pin_id = str(row["pin_id"])
+    if not re.fullmatch(r"[0-9]{1,32}", pin_id):
+        raise ValueError("A numeric pin ID is required.")
+    folder = DOWNLOAD_DIR / keyword / pin_id
+    if not folder.resolve().is_relative_to(DOWNLOAD_DIR.resolve()):
+        raise ValueError("Invalid download folder.")
+    return folder
 
 
 def relative(path):

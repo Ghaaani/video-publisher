@@ -2,10 +2,18 @@
 
 The goal is a small, local video workflow the team can understand and maintain. Operators choose what they have permission to reuse. Each operator keeps separate credentials and media. Keep costs low and predictable by limiting searches, using local FFmpeg and avoiding scheduled or paid publishing by default.
 
+## A local export and a social submission are separate decisions
+
+The desktop studio works with files already on the operator’s computer. The browser sends a chosen file and optional audio to a temporary session on 127.0.0.1. Only one render can run at a time. Each completed folder is moved into place after all three outputs are written. The browser can retrieve only exports created in its current server session. Temporary input copies are removed at the end of the request. Keep the session address and output folders private.
+
+The studio never reads the Pinterest queue or requests a TikTok login. The command-line queue remains available for team workflows. Manual preparation is the default. API processing is restricted to named IDs with an explicit send flag, even when an operator has already signed in. A dry run does not download, render or submit a clip.
+
 ## What owns each decision
 
 | Component | Responsibility | Extension point |
 | --- | --- | --- |
+| [Studio](studio/server.py) | Serve the local UI, receive selected files, and limit playback to this session | Add fixed routes and test them with temporary files |
+| [Local renderer](studio/render.py) | Frame, soundtrack, optional caption cleanup and atomic export | Add a preset to the renderer and browser together |
 | [main.py](main.py) | Search, selection, approval and retry decisions | Command arguments and per-row orchestration |
 | [sources](sources/) | Map search results into rows, currently via the Apify actor configured in [config.py](config.py) | Implement `fetch(keyword, limit, media_type)` and register in `sources/__init__.py` |
 | [storage.py](storage.py) | Keep the CSV schema, additional columns and relative paths | Coordinate field changes with every consumer |
@@ -26,13 +34,13 @@ The goal is a small, local video workflow the team can understand and maintain. 
 | `tiktok_status` | Meaning | What happens next |
 | --- | --- | --- |
 | Empty | No recorded output | Check approval and any prior error. |
-| `ready` | Manual preparation completed | A missing file triggers repair in manual mode. Switching to API mode can submit this row. |
-| `processing` | TikTok had no final result before polling stopped | Both modes skip it. Check the app and the stored publish ID. |
+| `ready` | Manual preparation completed | A missing file triggers repair in manual mode. API mode still requires an explicit ID and send flag. |
+| `processing` | A publish ID was issued and no final result has been recorded | Both modes skip it. Check the app and the stored publish ID. |
 | `in_drafts` | The video reached the inbox | Finish in TikTok. |
 | `posted_private` | API submission completed privately | Review visibility in the app. |
 | `posted` | An API result or a manual confirmation recorded completion | Both modes skip it, even if the local video was moved. |
 
-Always reconcile an uncertain upload before retrying. The API can receive a file before the CLI records the outcome. Never put raw tokens, logs, callback addresses with authorization codes, or real queue rows in a pull request.
+Always reconcile an uncertain upload before retrying. The queue saves the publish ID and processing state before transmitting the media. An interrupted transfer stays blocked until someone checks the provider’s result. Never put raw tokens, logs, callback addresses with authorization codes, or real queue rows in a pull request.
 
 ## Open decisions
 

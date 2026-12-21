@@ -23,7 +23,7 @@ Commands:
   python main.py posted 12345 67890 [--platform tiktok]
       record that you uploaded them, so they aren't prepared again
   python main.py tiktok-login
-      sign in to TikTok once; after that, process posts through the TikTok API
+      sign in to TikTok once; API submissions still need explicit confirmation
 """
 import argparse
 import json
@@ -32,7 +32,7 @@ import os
 from config import READY_DIR
 from review import write_review
 from media_tools import download
-from publishers import PUBLISHERS
+from publishers.registry import PUBLISHERS
 from publishers.tiktok_api import TikTokApiPublisher, login as tiktok_login
 from sources import SOURCES
 from storage import load_rows, pin_folder, relative, save_rows
@@ -132,6 +132,12 @@ def cmd_process(args, *, selected_ids=None):
     selected = set(selected_ids if selected_ids is not None else getattr(args, "pin_ids", ()))
     dry_run = getattr(args, "dry_run", False)
     scoped = selected_ids is not None or bool(selected)
+    api = any(isinstance(p, TikTokApiPublisher) for p in PUBLISHERS)
+    if api and not dry_run and (not selected or not getattr(args, "send_to_tiktok", False)):
+        raise SystemExit("API upload paused. Preview with process --dry-run ID. "
+                         "To send, specify the IDs and --send-to-tiktok.")
+    if not api and getattr(args, "send_to_tiktok", False):
+        raise SystemExit("This session is configured for manual preparation. No uploads made.")
     print("publishing with:", ", ".join(type(p).__name__ for p in PUBLISHERS))
     rows = load_rows()
     done = 0
@@ -154,7 +160,11 @@ def cmd_process(args, *, selected_ids=None):
             row["processed_path"] = relative(final)
             for publisher in PUBLISHERS:
                 if not publisher.is_done(row):
-                    row[publisher.status_column] = publisher.publish(final, row)
+                    if isinstance(publisher, TikTokApiPublisher):
+                        status = publisher.publish(final, row, checkpoint=lambda: save_rows(rows))
+                    else:
+                        status = publisher.publish(final, row)
+                    row[publisher.status_column] = status
             row["last_error"] = ""
             done += 1
             print(f"ok   {pin_id}")
@@ -192,6 +202,8 @@ def open_folder(path):
 
 
 def cmd_run(args):
+    if any(isinstance(p, TikTokApiPublisher) for p in PUBLISHERS):
+        raise SystemExit("Use manual mode for guided runs. Use process with named IDs for API submission.")
     print("=== 1/4 Search ===")
     keyword = args.keyword or ask("Keyword to search")
     if not keyword:
@@ -225,11 +237,9 @@ def cmd_run(args):
         print("No new output. Review the status and last_error columns in pins.csv.")
         return
 
-    print("\n=== 4/4 Upload ===")
-    if any(isinstance(p, TikTokApiPublisher) for p in PUBLISHERS):
-        print("Check each selected row in pins.csv and TikTok. Private posts are on your profile")
-        print("(make them public there) and drafts are in your inbox.")
-        return
+    print("\n=== 4/4 Review ===")
+    snapshot = write_review(load_rows(), READY_DIR)
+    print("Check the prepared files and captions:", snapshot)
     print("Upload each .mp4 at https://www.tiktok.com/tiktokstudio and paste the caption from its .txt file.")
     print("Then run:  python main.py posted <pin_id> ...")
     open_folder(READY_DIR / "tiktok")
@@ -245,6 +255,8 @@ def main():
     parser = argparse.ArgumentParser(description="Find media -> change it -> prepare it for posting")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    from studio.commands import register
+    register(sub)
     s = sub.add_parser("run", help="the whole flow with questions: search -> choose -> process -> upload")
     s.add_argument("keyword", nargs="?", help="optional; you'll be asked if you leave it out")
     s.add_argument("--source", choices=list(SOURCES), default="pinterest")
@@ -270,6 +282,8 @@ def main():
     s = sub.add_parser("process", help="process approved pins, optionally limited to specific IDs")
     s.add_argument("pin_ids", nargs="*", help="only consider these pin IDs")
     s.add_argument("--dry-run", action="store_true", help="list eligible IDs without changing anything")
+    s.add_argument("--send-to-tiktok", action="store_true",
+                   help="allow API submission of the named IDs when API mode is configured")
     s.set_defaults(func=cmd_process)
 
     s = sub.add_parser("posted", help="record that pins were uploaded to a platform")

@@ -27,11 +27,11 @@ PHOTO_SECONDS = 8      # length of the video made from a photo
 # ---- Publishers ----------------------------------------------------------
 TIKTOK_MAX_CAPTION = 2000   # TikTok allows about 2,200 characters; check in the app
 
-# Which TikTok publisher to use:
+# API submissions additionally require explicit CLI confirmation and named IDs.
 #   "auto"   -> the API once you've run `python main.py tiktok-login`, otherwise manual
 #   "api"    -> always the API
 #   "manual" -> always prepare files in ready_to_post/tiktok/ for a manual upload
-TIKTOK_PUBLISHER = "auto"
+TIKTOK_PUBLISHER = "manual"
 
 # API mode:
 #   "direct" -> posts the video with its caption. Until TikTok audits the app, posts are private
